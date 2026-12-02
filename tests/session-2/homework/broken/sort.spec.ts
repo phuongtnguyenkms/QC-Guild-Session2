@@ -4,17 +4,18 @@ import { test, expect } from '@playwright/test';
 // Change test.describe.fixme to test.describe, then make every test pass reliably.
 // A test can have MORE THAN ONE problem. Fix them all, with one CAUSE comment per problem.
 
-test.describe.fixme('homework · sort', () => {
+test.describe('homework · sort', () => {
+  // CAUSE: timing — the product count was read before the Wrench filter had been applied.
+  // CAUSE: timing — the first product was read once before the Z-to-A sort had rendered.
   test('filtering by Wrench and sorting Z to A lists the spanners first', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('checkbox', { name: 'Wrench', exact: true }).check();
 
-    const count = await page.getByTestId('product-name').count();
-    expect(count).toBe(3);
+    const products = page.getByTestId('product-name');
+    await expect(products).toHaveCount(3);
 
     await page.getByTestId('sort').selectOption('Name (Z - A)');
 
-    const firstName = await page.getByTestId('product-name').first().textContent();
-    expect(firstName?.trim()).toBe('Open-end Spanners (Set)');
+    await expect(products.first()).toHaveText('Open-end Spanners (Set)');
   });
 });
