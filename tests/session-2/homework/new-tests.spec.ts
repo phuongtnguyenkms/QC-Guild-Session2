@@ -162,10 +162,11 @@ test.describe('Session 2 homework · scenarios', () => {
     await page.getByRole('checkbox', { name: 'Workbench', exact: true }).check();
     await expect(products).toHaveText(['Sheet Sander', 'Belt Sander']);
 
-    // Step 2: Move the maximum price handle to its upper limit.
+    // Step 2: Move the maximum price handle to its upper limit, then leave the slider to apply the range.
     const maximumPrice = page.getByRole('slider', { name: 'ngx-slider-max' });
     await maximumPrice.press('End');
     await expect(maximumPrice).toHaveAttribute('aria-valuenow', '200');
+    await maximumPrice.press('Tab');
     await expect(products).toHaveCount(5);
 
     // Step 3: Sort the five products from highest to lowest price.
@@ -186,7 +187,7 @@ test.describe('Session 2 homework · scenarios', () => {
       '$58.48',
     ]);
 
-    // Step 4: Focus the minimum handle; five PageUps move 1 to 101, then tab out of the slider to apply it.
+    // Step 4: Five PageUps move the minimum from 1 to 101; leave both slider handles to apply the range.
     const minimumPrice = page.getByRole('slider', { name: 'ngx-slider', exact: true });
     await expect(minimumPrice).toHaveAttribute('aria-valuenow', '1');
     await minimumPrice.click();
@@ -195,6 +196,7 @@ test.describe('Session 2 homework · scenarios', () => {
       await expect(minimumPrice).toHaveAttribute('aria-valuenow', String(value));
     }
     await page.keyboard.press('Tab');
+    await expect(maximumPrice).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(minimumPrice).toHaveAttribute('aria-valuenow', '101');
     await expect(products).toHaveCount(2);
