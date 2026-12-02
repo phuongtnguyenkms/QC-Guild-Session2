@@ -1,4 +1,4 @@
-import { test, expect, type Request } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 // Session 2 homework — part 2: three longer scenarios. Test cases are in homework/session-2/README.md.
 
@@ -59,6 +59,9 @@ test.describe('Session 2 homework · scenarios', () => {
   });
 
   test('TC-06 a guest can check out up to the payment step with the address they typed', async ({ page }) => {
+    // Fake timers (still running at normal speed) let step 4 fast-forward the address-lookup delay.
+    await page.clock.install();
+
     // Step 1: Add Combination Pliers, then proceed from the cart to checkout.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Combination Pliers', exact: true, level: 5 }).click();
@@ -82,18 +85,17 @@ test.describe('Session 2 homework · scenarios', () => {
     // Step 3: Continue to the billing-address form.
     await page.getByRole('button', { name: 'Proceed to checkout' }).click();
 
-    // Step 4: Select Viet Nam, then enter the house number before the postcode so lookup has both values.
-    const postcodeLookupRequests: Request[] = [];
-    page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (
-        url.pathname === '/api/postcode-lookup' &&
-        url.searchParams.get('country') === 'VN' &&
-        url.searchParams.get('postcode') === '700000'
-      ) {
-        postcodeLookupRequests.push(request);
-      }
-    });
+    // Step 4: Fill in the billing address.
+    // SURPRISE: the shop looks the address up as soon as Country, Postal code and House number are all set,
+    // and every lookup answer overwrites Street, City and State. Postal code and House number each start
+    // their own lookup 300 ms after they change; Country starts one immediately. Depending on machine speed
+    // that is one, two or three lookups, and a late answer wipes out the street we typed.
+    // To get exactly one lookup: enter Postal code and House number while Country is still empty,
+    // fast-forward the page clock past the 300 ms delay (those lookups are skipped because Country is empty),
+    // then pick the Country and wait for its single answer before typing our own street, city and state.
+    await page.getByLabel('Postal code').fill('700000');
+    await page.getByLabel('House number').fill('12');
+    await page.clock.runFor(300);
     const addressLookup = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return (
@@ -104,23 +106,7 @@ test.describe('Session 2 homework · scenarios', () => {
       );
     });
     await page.getByLabel('Country').selectOption({ label: 'Viet Nam' });
-    await page.getByLabel('House number').fill('12');
-    const postalCode = page.getByLabel('Postal code');
-    await postalCode.fill('700000');
-    await postalCode.press('Tab');
-    await addressLookup;
-    await Promise.all(
-      postcodeLookupRequests.map(async (request) => {
-        const response = await request.response();
-        if (!response) {
-          throw new Error('Postcode lookup was cancelled before returning a response.');
-        }
-        const error = await response.finished();
-        if (error) {
-          throw error;
-        }
-      }),
-    );
+    expect((await addressLookup).ok()).toBe(true);
 
     // Wait for the lookup's address values before replacing them with the requested ones.
     const street = page.getByLabel('Street');
