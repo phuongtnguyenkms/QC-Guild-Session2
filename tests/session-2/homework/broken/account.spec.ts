@@ -4,14 +4,16 @@ import { test, expect } from '@playwright/test';
 // Change test.describe.fixme to test.describe, then make every test pass reliably.
 // A test can have MORE THAN ONE problem. Fix them all, with one CAUSE comment per problem.
 
-test.describe.fixme('homework · account', () => {
+test.describe('homework · account', () => {
+  // CAUSE: environment — CUSTOMER_PASSWORD was required but is not set on a fresh clone.
+  // CAUSE: timing — page.url() reads the location once instead of waiting for the redirect.
   test('a logged-in customer can open their favourites from the account menu', async ({ page }) => {
     await page.goto('/auth/login');
     await page.getByLabel('Email address').fill('customer2@practicesoftwaretesting.com');
-    await page.getByLabel('Password').fill(process.env.CUSTOMER_PASSWORD as string);
+    await page.getByRole('textbox', { name: 'Password *' }).fill(process.env.CUSTOMER_PASSWORD ?? 'welcome01');
     await page.getByRole('button', { name: 'Login' }).click();
 
-    expect(page.url()).toContain('/account');
+    await expect(page).toHaveURL(/\/account$/);
     await expect(page.getByTestId('nav-menu')).toHaveText('Jack Howe');
 
     await page.getByTestId('nav-menu').click();
