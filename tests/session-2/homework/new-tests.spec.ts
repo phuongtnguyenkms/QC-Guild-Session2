@@ -5,7 +5,7 @@ import { test, expect, type Request } from '@playwright/test';
 test.describe('Session 2 homework · scenarios', () => {
   test('TC-05 cart quantities, a per-product limit and totals', async ({ page }) => {
     // Step 1: Open Slip Joint Pliers, set the requested quantity, and add it to the cart.
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Slip Joint Pliers', exact: true, level: 5 }).click();
     await page.getByRole('spinbutton', { name: 'Quantity' }).fill('2');
     await page.getByRole('button', { name: 'Add to cart' }).click();
@@ -14,7 +14,7 @@ test.describe('Session 2 homework · scenarios', () => {
     await expect(page.getByTestId('cart-quantity')).toHaveText('2');
 
     // Step 2: Open Thor Hammer from the product list and add one.
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Thor Hammer', exact: true, level: 5 }).click();
     await page.getByRole('button', { name: 'Add to cart' }).click();
     await expect(page.getByTestId('cart-quantity')).toHaveText('3');
@@ -60,7 +60,7 @@ test.describe('Session 2 homework · scenarios', () => {
 
   test('TC-06 a guest can check out up to the payment step with the address they typed', async ({ page }) => {
     // Step 1: Add Combination Pliers, then proceed from the cart to checkout.
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Combination Pliers', exact: true, level: 5 }).click();
     await page.getByRole('button', { name: 'Add to cart' }).click();
     await expect(page.getByTestId('cart-quantity')).toHaveText('1');
@@ -105,7 +105,9 @@ test.describe('Session 2 homework · scenarios', () => {
     });
     await page.getByLabel('Country').selectOption({ label: 'Viet Nam' });
     await page.getByLabel('House number').fill('12');
-    await page.getByLabel('Postal code').fill('700000');
+    const postalCode = page.getByLabel('Postal code');
+    await postalCode.fill('700000');
+    await postalCode.press('Tab');
     await addressLookup;
     await Promise.all(
       postcodeLookupRequests.map(async (request) => {
@@ -156,21 +158,45 @@ test.describe('Session 2 homework · scenarios', () => {
 
   test('TC-07 widening and narrowing the price range changes which products are listed', async ({ page }) => {
     // Step 1: Filter to Sander and Workbench products.
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     const products = page.getByRole('heading', { level: 5 });
+    const waitForProductsQuery = async (...bodyFragments: string[]) => {
+      const response = await page.waitForResponse((response) => {
+        const requestBody = response.request().postData();
+        return (
+          new URL(response.url()).pathname === '/api/products' &&
+          requestBody !== null &&
+          bodyFragments.every((fragment) => requestBody.includes(fragment))
+        );
+      });
+      expect(response.ok()).toBe(true);
+      expect(await response.finished()).toBeNull();
+    };
+
+    const sanderFilter = waitForProductsQuery('"by_category":');
     await page.getByRole('checkbox', { name: 'Sander', exact: true }).check();
+    await sanderFilter;
+    const workbenchFilter = waitForProductsQuery('"by_category":');
     await page.getByRole('checkbox', { name: 'Workbench', exact: true }).check();
+    await workbenchFilter;
     await expect(products).toHaveText(['Sheet Sander', 'Belt Sander']);
 
     // Step 2: Move the maximum price handle to its upper limit, then leave the slider to apply the range.
     const maximumPrice = page.getByRole('slider', { name: 'ngx-slider-max' });
+    const expandedRange = waitForProductsQuery('"between":"price,1,200"');
     await maximumPrice.press('End');
     await expect(maximumPrice).toHaveAttribute('aria-valuenow', '200');
+    await expandedRange;
     await maximumPrice.press('Tab');
     await expect(products).toHaveCount(5);
 
     // Step 3: Sort the five products from highest to lowest price.
+    const sortedProducts = waitForProductsQuery(
+      '"sort":"price,desc"',
+      '"between":"price,1,200"',
+    );
     await page.getByRole('combobox', { name: 'sort' }).selectOption({ label: 'Price (High - Low)' });
+    await sortedProducts;
     const prices = page.getByTestId('product-price');
     await expect(products).toHaveText([
       'Workbench with Drawers',
@@ -190,10 +216,20 @@ test.describe('Session 2 homework · scenarios', () => {
     // Step 4: Five PageUps move the minimum from 1 to 101; leave both slider handles to apply the range.
     const minimumPrice = page.getByRole('slider', { name: 'ngx-slider', exact: true });
     await expect(minimumPrice).toHaveAttribute('aria-valuenow', '1');
+    const initialRange = waitForProductsQuery(
+      '"sort":"price,desc"',
+      '"between":"price,1,200"',
+    );
     await minimumPrice.click();
+    await initialRange;
     for (let value = 21; value <= 101; value += 20) {
+      const updatedRange = waitForProductsQuery(
+        '"sort":"price,desc"',
+        `"between":"price,${value},200"`,
+      );
       await minimumPrice.press('PageUp');
       await expect(minimumPrice).toHaveAttribute('aria-valuenow', String(value));
+      await updatedRange;
     }
     await page.keyboard.press('Tab');
     await expect(maximumPrice).toBeFocused();
